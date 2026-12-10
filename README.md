@@ -6,7 +6,7 @@ Lišta ukazuje přímo v hlavním panelu Windows 11, kolik máš vyčerpáno z l
 
 ## Co umí
 
-- **Limity** všech tří služeb (5 hodin a týden) s časem do obnovení. Obnovují se samy každou minutu.
+- **Limity** všech tří služeb (5 hodin a týden) s časem do obnovení. Obnovují se samy: Codex a Antigravity každou minutu, Claude každé 2 minuty, protože častější dotazy jeho služba odmítá.
 - **Dva vzhledy**, vybereš při prvním spuštění:
   - **Limity:** měřáky přímo na liště.
   - **Pilulka:** kapsle s tím, co agent právě dělá, rozbalí se do karty s detaily.
@@ -59,7 +59,7 @@ Přečti si to, než ji spustíš.
   - Claude Code: `%USERPROFILE%\.claude\.credentials.json`
   - Codex: `%USERPROFILE%\.codex\auth.json`
   - Antigravity: Lišta spouští jeho vlastní příkaz `agy usage`.
-- **Využití zjišťuje každou minutu** na neoficiálních adresách služeb:
+- **Využití zjišťuje každou minutu nebo dvě** na neoficiálních adresách služeb:
   - `api.anthropic.com/api/oauth/usage`
   - `chatgpt.com/backend-api/wham/usage`
 
@@ -94,7 +94,7 @@ Lišta ("taskbar" in Czech) shows your Claude Code, Codex and Antigravity usage 
 
 ### Features
 
-- **Limits** for all three services (5-hour and weekly), with time to reset. They refresh on their own every minute.
+- **Limits** for all three services (5-hour and weekly), with time to reset. They refresh on their own: Codex and Antigravity every minute, Claude every 2 minutes, because its service turns down more frequent requests.
 - **Two looks**, picked on first run:
   - **Limity:** meters in the taskbar.
   - **Pilulka:** a capsule with the agent's current step that expands into a card.
@@ -147,7 +147,7 @@ Read this before you run it.
   - Claude Code: `%USERPROFILE%\.claude\.credentials.json`
   - Codex: `%USERPROFILE%\.codex\auth.json`
   - Antigravity: Lišta runs its own `agy usage` command.
-- **Usage, checked every minute** at the services' unofficial endpoints:
+- **Usage, checked every minute or two** at the services' unofficial endpoints:
   - `api.anthropic.com/api/oauth/usage`
   - `chatgpt.com/backend-api/wham/usage`
 

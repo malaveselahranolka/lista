@@ -132,11 +132,21 @@ fn save_cache() {
     }
 }
 
-const POLL_EVERY: Duration = Duration::from_secs(60);
+/// How often a service is asked while all is well. Claude's usage service answers 429 to a second question
+/// from the same sign-in within about a minute (seen 2026-12-10, with "Retry-After: 0"), and the Claude app
+/// and restarts ask too: Claude every 2 min, the others every minute.
+fn poll_every(idx: usize) -> Duration {
+    Duration::from_secs(if idx == 0 { 120 } else { 60 })
+}
+/// Never ask one service twice within this, not even on a manual refresh.
+const MIN_GAP: Duration = Duration::from_secs(65);
 /// The longest wait: sign-in problems, and the ceiling for backing off.
 const SLOWEST: Duration = Duration::from_secs(15 * 60);
-/// First wait after a 429 ("ask less often"), doubling up to SLOWEST.
+/// First wait after a 429 ("ask less often"), doubling up to LIMITED_CAP.
 const FIRST_LIMITED: Duration = Duration::from_secs(2 * 60);
+const LIMITED_CAP: Duration = Duration::from_secs(5 * 60);
+/// During a 429 the last values stay on screen as current until they are this old.
+const LIMITED_SHOWS_FOR: Duration = Duration::from_secs(10 * 60);
 const FIRST_RETRY: Duration = Duration::from_secs(30);
 const SIGN_IN_CHECK: Duration = Duration::from_secs(30);
 
@@ -193,38 +203,66 @@ fn fetch(idx: usize, agent: &ureq::Agent) -> Result<Limits, LimitError> {
 }
 
 /// One loop per service, so one failing service never makes the others poll more often.
-/// Success: every minute. Temporary failure: 30 s, doubling up to 15 min. 429: 2 min, doubling up to 15 min.
+/// All well: `poll_every`. Temporary failure: 30 s, doubling up to 15 min. 429: 2 min, doubling up to 5 min.
 /// Sign-in problem: wait until the sign-in file changes (checked every 30 s), else 15 min.
+/// A manual refresh asks at once, but never sooner than MIN_GAP after the last question.
 fn provider_loop(idx: usize, rx: mpsc::Receiver<()>) {
+    use std::time::{Instant, SystemTime};
     let agent = limits::agent();
+    let every = poll_every(idx);
     let mut fails = 0u32;
     let mut limits_hit = 0u32;
-    // Fresh values from the last run: wait out the rest of the interval (a manual refresh still asks at once).
-    let cached_at = STATE.lock().unwrap()[idx].last_ok_at;
-    let fresh_for = cached_at.and_then(|t| std::time::SystemTime::now().duration_since(t).ok()).filter(|a| *a < POLL_EVERY).map(|a| POLL_EVERY - a);
-    let now = epoch(std::time::SystemTime::now());
-    let paused_for = Some(RETRY_AT.lock().unwrap()[idx] - now).filter(|s| *s > 0).map(|s| Duration::from_secs((s as u64).min(SLOWEST.as_secs())));
-    if let Some(first) = fresh_for.max(paused_for) {
-        if let Err(mpsc::RecvTimeoutError::Disconnected) = rx.recv_timeout(first) {
-            return;
-        }
-    }
+    // Values from the last run: their age stands in for the last question, so a restart does not ask too soon.
+    let cached_age = STATE.lock().unwrap()[idx].last_ok_at.and_then(|t| SystemTime::now().duration_since(t).ok());
+    let mut last_ask = cached_age.and_then(|a| Instant::now().checked_sub(a));
+    let fresh_for = cached_age.filter(|a| *a < every).map(|a| every - a);
+    let now = epoch(SystemTime::now());
+    let paused_for = Some(RETRY_AT.lock().unwrap()[idx] - now).filter(|s| *s > 0).map(|s| Duration::from_secs((s as u64).min(LIMITED_CAP.as_secs())));
+    let mut wait = fresh_for.max(paused_for).unwrap_or(Duration::ZERO);
+    // Sign-in problem of Claude or Codex: the sign-in file as it was, to notice a fresh sign-in
+    // (also one that creates the file).
+    let mut sign_in = None;
     loop {
+        let mut deadline = Instant::now() + wait;
+        loop {
+            let left = deadline.saturating_duration_since(Instant::now());
+            if left.is_zero() {
+                break;
+            }
+            let step = if sign_in.is_some() { left.min(SIGN_IN_CHECK) } else { left };
+            match rx.recv_timeout(step) {
+                Ok(()) => {
+                    let earliest = last_ask.map_or_else(Instant::now, |t| t + MIN_GAP);
+                    deadline = deadline.min(earliest);
+                    if earliest > Instant::now() {
+                        // asked a moment ago: the pop-up stops "Aktualizuji…" and the next question follows soon
+                        unsafe {
+                            let _ = PostMessageW(Some(control()), WM_APP_DATA, WPARAM(0), LPARAM(0));
+                        }
+                    }
+                }
+                Err(mpsc::RecvTimeoutError::Disconnected) => return,
+                Err(mpsc::RecvTimeoutError::Timeout) => {
+                    if sign_in.as_ref().is_some_and(|s| limits::credential_signature(idx) != *s) {
+                        break;
+                    }
+                }
+            }
+        }
+        last_ask = Some(Instant::now());
         let r = fetch(idx, &agent);
         let ok = r.is_ok();
         let limited = matches!(r, Err(LimitError::Http(429)));
         limits_hit = if limited { limits_hit + 1 } else { 0 };
-        let limited_wait = (FIRST_LIMITED * 2u32.saturating_pow(limits_hit.saturating_sub(1))).min(SLOWEST);
+        let limited_wait = (FIRST_LIMITED * 2u32.saturating_pow(limits_hit.saturating_sub(1))).min(LIMITED_CAP);
         if ok || limited {
-            RETRY_AT.lock().unwrap()[idx] = if limited { epoch(std::time::SystemTime::now()) + limited_wait.as_secs() as i64 } else { 0 };
+            RETRY_AT.lock().unwrap()[idx] = if limited { epoch(SystemTime::now()) + limited_wait.as_secs() as i64 } else { 0 };
         }
-        // Sign-in problem of Claude or Codex: the sign-in file as it is now, to notice a fresh sign-in
-        // (also one that creates the file).
-        let mut sign_in = None;
-        let wait = match &r {
+        sign_in = None;
+        wait = match &r {
             Ok(_) => {
                 fails = 0;
-                POLL_EVERY
+                every
             }
             Err(e) if e.is_auth() => {
                 fails = 0;
@@ -242,12 +280,15 @@ fn provider_loop(idx: usize, rx: mpsc::Receiver<()>) {
         {
             let mut st = STATE.lock().unwrap();
             let p = &mut st[idx];
+            // "Ask less often" with values of the last few minutes: they stay on screen as current.
+            let recent = p.last_ok_at.and_then(|t| SystemTime::now().duration_since(t).ok()).is_some_and(|a| a < LIMITED_SHOWS_FOR);
             match r {
                 Ok(l) => {
                     p.last_ok = Some(l);
-                    p.last_ok_at = Some(std::time::SystemTime::now());
+                    p.last_ok_at = Some(SystemTime::now());
                     p.error = None;
                 }
+                Err(LimitError::Http(429)) if recent => p.error = None,
                 Err(e) => p.error = Some(e),
             }
         }
@@ -256,23 +297,6 @@ fn provider_loop(idx: usize, rx: mpsc::Receiver<()>) {
         }
         unsafe {
             let _ = PostMessageW(Some(control()), WM_APP_DATA, WPARAM(0), LPARAM(0));
-        }
-        let deadline = std::time::Instant::now() + wait;
-        loop {
-            let left = deadline.saturating_duration_since(std::time::Instant::now());
-            if left.is_zero() {
-                break;
-            }
-            let step = if sign_in.is_some() { left.min(SIGN_IN_CHECK) } else { left };
-            match rx.recv_timeout(step) {
-                Ok(()) => break,
-                Err(mpsc::RecvTimeoutError::Disconnected) => return,
-                Err(mpsc::RecvTimeoutError::Timeout) => {
-                    if sign_in.as_ref().is_some_and(|s| limits::credential_signature(idx) != *s) {
-                        break;
-                    }
-                }
-            }
         }
     }
 }
