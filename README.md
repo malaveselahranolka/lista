@@ -32,7 +32,7 @@ irm https://raw.githubusercontent.com/malaveselahranolka/lista/main/install.ps1 
 ```
 
 - Stáhne poslední verzi a ověří její kontrolní součet.
-- Nainstaluje ji do `%LOCALAPPDATA%\Programs\Lista` a spustí. Práva správce nepotřebuje.
+- Nainstaluje ji do `%LOCALAPPDATA%\Programs\Lista`, přidá do nabídky Start a spustí. Práva správce nepotřebuje.
 - Lišta se pak spouští s Windows. Vypneš to v jejím menu (pravý klik → Spouštět s Windows).
 
 **Ručně:**
@@ -120,7 +120,7 @@ irm https://raw.githubusercontent.com/malaveselahranolka/lista/main/install.ps1 
 ```
 
 - Downloads the latest release and checks its SHA-256.
-- Installs it to `%LOCALAPPDATA%\Programs\Lista` and starts it. No admin rights needed.
+- Installs it to `%LOCALAPPDATA%\Programs\Lista`, adds it to the Start menu and starts it. No admin rights needed.
 - Lišta then starts with Windows. Turn that off in its menu (right-click → Spouštět s Windows).
 
 **Manual:**

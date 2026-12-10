@@ -1,6 +1,8 @@
-# Lista installer: puts the latest release into %LOCALAPPDATA%\Programs\Lista and starts it. No admin rights.
+# Lista installer: puts the latest release into %LOCALAPPDATA%\Programs\Lista, adds it to the Start menu
+# and starts it. No admin rights.
 #   irm https://raw.githubusercontent.com/malaveselahranolka/lista/main/install.ps1 | iex
-# Optional: LISTA_INSTALL_DIR (other folder), LISTA_NO_START=1 (install only), LISTA_RELEASE_URL (other source).
+# Optional: LISTA_INSTALL_DIR (other folder), LISTA_NO_START=1 (install only), LISTA_NO_SHORTCUT=1 (no Start
+# menu entry), LISTA_RELEASE_URL (other source).
 & {
     $ErrorActionPreference = 'Stop'
     $ProgressPreference = 'SilentlyContinue'
@@ -38,7 +40,18 @@
         Remove-Item -Path $tmp -Recurse -Force -ErrorAction SilentlyContinue
     }
 
-    if ($start) { Start-Process -FilePath (Join-Path $dir 'lista.exe') }
+    $exe = Join-Path $dir 'lista.exe'
+    if (-not $env:LISTA_NO_SHORTCUT) {
+        # Start menu entry named with s-caron (built from its char code: this file stays plain ASCII)
+        $lnk = Join-Path ([Environment]::GetFolderPath('Programs')) ('Li' + [char]0x0161 + 'ta.lnk')
+        $shortcut = (New-Object -ComObject WScript.Shell).CreateShortcut($lnk)
+        $shortcut.TargetPath = $exe
+        $shortcut.WorkingDirectory = $dir
+        $shortcut.Description = 'AI usage limits in the taskbar'
+        $shortcut.Save()
+    }
+
+    if ($start) { Start-Process -FilePath $exe }
     Write-Host "Lista is installed in $dir"
     Write-Host 'To approve Claude Code requests from Lista, use this hook command (see SCHVALOVANI.md):'
     Write-Host ('  "{0} --wait 120"' -f ((Join-Path $dir 'lista-hook.exe') -replace '\\', '/'))
