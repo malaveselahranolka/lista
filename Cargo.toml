@@ -1,0 +1,18 @@
+[package]
+name = "lista"
+version = "0.1.0"
+edition = "2024"
+description = "Usage limits and agent activity of Claude Code, Codex and Antigravity in the Windows 11 taskbar"
+license = "MIT"
+repository = "https://github.com/malaveselahranolka/lista"
+rust-version = "1.85"
+
+[dependencies]
+serde_json = "1.0.157"
+ureq = { version = "3.6.0", features = ["json"] }
+windows = { version = "0.101.0", features = ["Win32_Foundation", "Win32_UI_WindowsAndMessaging", "Win32_Graphics_Gdi", "Win32_Graphics_Direct2D", "Win32_Graphics_Direct2D_Common", "Win32_Graphics_DirectWrite", "Win32_Graphics_Dxgi_Common", "Win32_System_LibraryLoader", "Win32_UI_HiDpi", "Win32_UI_Input_KeyboardAndMouse", "Win32_System_Threading", "Win32_Security", "Win32_System_Registry", "Win32_Graphics_Dwm", "Win32_UI_Controls", "Win32_System_Time", "UI_Composition", "UI_Composition_Desktop", "Foundation_Numerics", "System", "Graphics_DirectX", "Win32_System_Com", "Win32_System_WinRT", "Win32_System_WinRT_Composition", "Win32_Graphics_Direct3D11", "Win32_Graphics_Direct3D", "Win32_Graphics_Dxgi", "Win32_System_Power", "Foundation", "Graphics_Effects", "Win32_System_WinRT_Graphics_Direct2D", "Win32_System_Performance", "Win32_System_SystemInformation", "Win32_UI_Shell", "Win32_System_Diagnostics_ToolHelp", "Win32_System_Pipes", "Win32_Storage_FileSystem", "Win32_System_IO", "Win32_Security_Authorization", "Win32_System_Memory", "Win32_System_DataExchange", "Win32_UI_Shell_Common"] }
+windows-numerics = "0.101.0"
+windows-core = "0.101.0" # the implement macro (pop-up glass effect) needs it by name
+
+[build-dependencies]
+png = "0.18.1"
